@@ -1,0 +1,16 @@
+
+Flask    #Backend web framework
+Flask-Cors  #Allows frontend-backend communication
+Flask-SQLAlchemy  #Database integration
+Flask-JWT-Extended #Authentication using JWT
+PyJWT	#JWT token handling
+Werkzeug	#HTTP utilities and security
+google-auth #Google ID token verification
+python-dotenv
+requests
+psycopg2-binary
+
+#install dependencies & "C:\Program Files\Python313\python.exe" -m venv venv
+#.\venv\Scripts\Activate.ps1
+#python -m pip install --upgrade pip
+#pip install -r requirements.txt
