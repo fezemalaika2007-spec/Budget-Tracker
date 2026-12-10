@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -23,7 +24,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   static String get apiBaseUrl {
     if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
-    return kIsWeb ? 'http://127.0.0.1:5000' : 'http://10.0.2.2:5000';
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://127.0.0.1:5000';
+    }
+    return 'http://10.0.2.2:5000';
   }
 
   // Current authentication screen.
@@ -110,7 +114,7 @@ class _AuthScreenState extends State<AuthScreen> {
         'password': password,
         'confirm_password': confirmPassword,
       }),
-    );
+    ).timeout(const Duration(seconds: 15));
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     showMessage(
       payload['message']?.toString() ?? 'Registration response received.',
@@ -142,7 +146,7 @@ class _AuthScreenState extends State<AuthScreen> {
       Uri.parse('$apiBaseUrl/api/auth/login'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'email': email, 'password': password}),
-    );
+    ).timeout(const Duration(seconds: 15));
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     showMessage(payload['message']?.toString() ?? 'Login response received.');
 
@@ -180,7 +184,7 @@ class _AuthScreenState extends State<AuthScreen> {
       Uri.parse('$apiBaseUrl/api/auth/forgot-password'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'email': email}),
-    );
+    ).timeout(const Duration(seconds: 15));
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     showMessage(payload['message']?.toString() ?? 'Reset request received.');
 
@@ -221,7 +225,7 @@ class _AuthScreenState extends State<AuthScreen> {
         'new_password': password,
         'confirm_password': confirmPassword,
       }),
-    );
+    ).timeout(const Duration(seconds: 15));
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     showMessage(
       payload['message']?.toString() ?? 'Password reset response received.',
@@ -252,6 +256,24 @@ class _AuthScreenState extends State<AuthScreen> {
         await forgotPassword();
       } else {
         await resetPassword();
+      }
+    } on http.ClientException catch (error) {
+      debugPrint('Authentication API connection failed: $error');
+      if (mounted) {
+        showMessage(
+          'Cannot reach the API at $apiBaseUrl. Check that the backend is '
+          'running and that this phone can reach your computer.',
+        );
+      }
+    } on TimeoutException catch (error) {
+      debugPrint('Authentication API request timed out: $error');
+      if (mounted) {
+        showMessage('The API request timed out. Check your network and try again.');
+      }
+    } on FormatException catch (error) {
+      debugPrint('Authentication API returned invalid JSON: $error');
+      if (mounted) {
+        showMessage('The API returned an invalid response. Check the backend logs.');
       }
     } finally {
       if (mounted) {

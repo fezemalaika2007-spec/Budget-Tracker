@@ -1,4 +1,8 @@
 cd frontend
 fvm flutter run --no-pub -d R92X51YPVDL --dart-define=API_BASE_URL=http://127.0.0.1:5000
 
+
+
 on physical phone
+ 
+ & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" reverse tcp:5000 tcp:5000
