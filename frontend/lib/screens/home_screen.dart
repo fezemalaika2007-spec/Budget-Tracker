@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../main.dart';
 import 'auth_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -38,6 +39,16 @@ class HomeScreen extends StatelessWidget {
         foregroundColor: Colors.white,
 
         actions: [
+          IconButton(
+            onPressed: toggleThemeMode,
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode
+                  : Icons.dark_mode,
+            ),
+            tooltip: 'Toggle Light/Dark Mode',
+          ),
+
           // Logout button.
           IconButton(
             onPressed: () => logout(context),
@@ -49,37 +60,7 @@ class HomeScreen extends StatelessWidget {
         ],
       ),
 
-      // Main home screen content.
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-
-          children: [
-            // User profile icon.
-            const Icon(
-              Icons.account_circle_rounded,
-              size: 85,
-              color: Color(0xFF5546D7),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Display the authenticated user's name.
-            Text(
-              'Welcome, $userName!',
-
-              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
-            ),
-
-            const SizedBox(height: 10),
-
-            // Welcome message.
-            const Text('You have successfully entered Budget Tracker.'),
-
-            const SizedBox(height: 30),
-          ],
-        ),
-      ),
+      
     );
   }
 }

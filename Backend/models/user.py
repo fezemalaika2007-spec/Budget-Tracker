@@ -35,12 +35,6 @@ class User(db.Model):
         nullable=True
     )
 
-    # Google authentication ID
-    google_id = db.Column(
-        db.String(255),
-        unique=True,
-        nullable=True
-    )
 
     # Account creation date
     created_at = db.Column(

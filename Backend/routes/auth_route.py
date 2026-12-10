@@ -7,14 +7,11 @@ from services.auth_service import (
     register_user,
     login_user,
     forgot_password_request,
-    reset_user_password,
-    google_sign_in_user
+    reset_user_password
 )
 
-
-# ==========================================================
 # AUTHENTICATION BLUEPRINT
-# ==========================================================
+
 
 auth_bp = Blueprint(
     "auth",
@@ -23,9 +20,9 @@ auth_bp = Blueprint(
 )
 
 
-# ==========================================================
+
 # COMMON VALIDATION FUNCTIONS
-# ==========================================================
+
 
 def valid_email(email):
 
@@ -42,9 +39,8 @@ def api_response(message, status_code=200, **extra):
     }), status_code
 
 
-# ==========================================================
 # 1. USER REGISTRATION
-# ==========================================================
+
 
 @auth_bp.route("/register", methods=["POST"])
 def register():
@@ -107,9 +103,8 @@ def register():
     )
 
 
-# ==========================================================
 # 2. USER LOGIN
-# ==========================================================
+
 
 @auth_bp.route("/login", methods=["POST"])
 def login():
@@ -148,9 +143,8 @@ def login():
     )
 
 
-# ==========================================================
 # 3. FORGOT PASSWORD
-# ==========================================================
+
 
 @auth_bp.route("/forgot-password", methods=["POST"])
 def forgot_password():
@@ -186,9 +180,8 @@ def forgot_password():
     )
 
 
-# ==========================================================
 # 4. RESET PASSWORD
-# ==========================================================
+
 
 @auth_bp.route("/reset-password", methods=["POST"])
 def reset_password():
@@ -232,34 +225,4 @@ def reset_password():
     return api_response(
         result["message"],
         result["status"]
-    )
-
-
-# ==========================================================
-# 5. GOOGLE SIGN-IN
-# ==========================================================
-
-@auth_bp.route("/google", methods=["POST"])
-def google_sign_in():
-
-    data = request.get_json(silent=True) or {}
-
-    google_token = data.get("id_token", "")
-
-    if not google_token:
-
-        return api_response(
-            "Google authentication token is required.",
-            400
-        )
-
-    # Delegate Google authentication to service.
-    result = google_sign_in_user(
-        google_token=google_token
-    )
-
-    return api_response(
-        result["message"],
-        result["status"],
-        **result.get("data", {})
     )

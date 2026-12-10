@@ -1,13 +1,11 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'google_sign_in_button.dart';
+import '../main.dart';
 import 'home_screen.dart';
 
 // Defines the three possible authentication screens.
@@ -21,20 +19,12 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  static const String apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://127.0.0.1:5000',
-  );
+  static const String _envApiBaseUrl = String.fromEnvironment('API_BASE_URL');
 
-  static const String googleClientId = String.fromEnvironment(
-    'GOOGLE_CLIENT_ID',
-    defaultValue:
-        '451506150290-g8bn899vqgv594b8868c3r0ahu92nsrv.apps.googleusercontent.com',
-  );
-
-  late final Future<void> _googleSignInInitialization;
-  StreamSubscription<GoogleSignInAuthenticationEvent>?
-  _googleSignInSubscription;
+  static String get apiBaseUrl {
+    if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
+    return kIsWeb ? 'http://127.0.0.1:5000' : 'http://10.0.2.2:5000';
+  }
 
   // Current authentication screen.
   AuthMode mode = AuthMode.register;
@@ -54,48 +44,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   // Tracks whether an authentication operation is in progress.
   bool isLoading = false;
-
-  bool get supportsGoogleSignIn {
-    if (kIsWeb) return true;
-
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android ||
-      TargetPlatform.iOS ||
-      TargetPlatform.macOS => true,
-      _ => false,
-    };
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _googleSignInInitialization = _initializeGoogleSignIn();
-  }
-
-  Future<void> _initializeGoogleSignIn() async {
-    if (!supportsGoogleSignIn) return;
-
-    await GoogleSignIn.instance.initialize(
-      clientId: kIsWeb ? googleClientId : null,
-      serverClientId: kIsWeb ? null : googleClientId,
-    );
-
-    if (kIsWeb) {
-      _googleSignInSubscription = GoogleSignIn.instance.authenticationEvents
-          .listen(
-            (event) {
-              if (event is GoogleSignInAuthenticationEventSignIn) {
-                unawaited(_handleGoogleSignInEvent(event.user));
-              }
-            },
-            onError: (Object error) {
-              if (mounted) {
-                showMessage('Google Sign-In failed: $error');
-              }
-            },
-          );
-    }
-  }
 
   // Switch between login, registration and forgot password screens.
   void changeMode(AuthMode newMode) {
@@ -314,89 +262,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> handleGoogleSignIn() async {
-    if (isLoading ||
-        !supportsGoogleSignIn ||
-        !GoogleSignIn.instance.supportsAuthenticate()) {
-      return;
-    }
-    setState(() {
-      isLoading = true;
-    });
-
-    try {
-      await _googleSignInInitialization;
-      final account = await GoogleSignIn.instance.authenticate();
-      await _finishGoogleSignIn(account);
-    } catch (error) {
-      if (mounted) {
-        showMessage('Google Sign-In failed: $error');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _handleGoogleSignInEvent(
-    GoogleSignInAccount account,
-  ) async {
-    if (isLoading || !mounted) return;
-    setState(() {
-      isLoading = true;
-    });
-
-    try {
-      await _finishGoogleSignIn(account);
-    } catch (error) {
-      if (mounted) {
-        showMessage('Google Sign-In failed: $error');
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _finishGoogleSignIn(GoogleSignInAccount account) async {
-    final idToken = account.authentication.idToken;
-    if (idToken == null || idToken.isEmpty) {
-      showMessage('Google did not return an authentication token.');
-      return;
-    }
-
-    final response = await http.post(
-      Uri.parse('$apiBaseUrl/api/auth/google'),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'id_token': idToken}),
-    );
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    showMessage(
-      payload['message']?.toString() ?? 'Google sign-in response received.',
-    );
-
-    if (response.statusCode == 200) {
-      final accessToken = payload['access_token']?.toString();
-      final user = payload['user'] as Map<String, dynamic>?;
-      if (accessToken == null || accessToken.isEmpty || user == null) {
-        showMessage('Google sign-in succeeded but the response was incomplete.');
-        return;
-      }
-
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setString('access_token', accessToken);
-      if (mounted) {
-        openHome(user['full_name']?.toString() ?? user['email'].toString());
-      }
-    }
-  }
-
   // Dispose of controllers when the screen is removed.
   @override
   void dispose() {
@@ -407,7 +272,6 @@ class _AuthScreenState extends State<AuthScreen> {
     resetTokenController.dispose();
     newPasswordController.dispose();
     confirmNewPasswordController.dispose();
-    unawaited(_googleSignInSubscription?.cancel());
 
     super.dispose();
   }
@@ -420,8 +284,6 @@ class _AuthScreenState extends State<AuthScreen> {
     final isReset = mode == AuthMode.resetPassword;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FC),
-
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -434,6 +296,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
 
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: IconButton(
+                      onPressed: toggleThemeMode,
+                      icon: Icon(
+                        Theme.of(context).brightness == Brightness.dark
+                            ? Icons.light_mode
+                            : Icons.dark_mode,
+                      ),
+                      tooltip: 'Toggle Light/Dark Mode',
+                    ),
+                  ),
+
                   // Authentication icon.
                   const Icon(
                     Icons.account_circle_rounded,
@@ -604,45 +479,6 @@ class _AuthScreenState extends State<AuthScreen> {
                                 : 'Reset Password',
                           ),
                   ),
-
-                  // Google authentication section.
-                  if (!isForgot &&
-                      !isReset &&
-                      supportsGoogleSignIn) ...[
-                    const SizedBox(height: 25),
-
-                    const Row(
-                      children: [
-                        Expanded(child: Divider()),
-
-                        Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 12),
-                          child: Text('OR'),
-                        ),
-
-                        Expanded(child: Divider()),
-                      ],
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    if (kIsWeb)
-                      const GoogleSignInButton()
-                    else
-                      OutlinedButton.icon(
-                        onPressed: isLoading ? null : handleGoogleSignIn,
-                        icon: const Icon(Icons.g_mobiledata, size: 30),
-                        label: const Text('Continue with Google'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.black87,
-                          padding: const EdgeInsets.symmetric(vertical: 15),
-                          side: const BorderSide(color: Colors.grey),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      ),
-                  ],
 
                   const SizedBox(height: 25),
 
