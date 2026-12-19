@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../main.dart';
 import '../monthly_finance.dart';
-import 'auth_screen.dart';
 import 'balance.dart';
 import 'budget.dart';
+import 'notifications_screen.dart';
+import 'profile_screen.dart';
+import 'settings_screen.dart';
 import 'transactions.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -22,11 +26,30 @@ class _HomeScreenState extends State<HomeScreen> {
   MonthlyFinance? _finance;
   bool _isFinanceLoading = true;
   bool _financeLoadFailed = false;
+  Uint8List? _avatarBytes;
+  String? _bannerTitle;
+  String? _bannerBody;
+  String? _lastNotifiedKey;
+  Color _bannerColor = const Color(0xFF5546D7);
+  Timer? _bannerTimer;
 
   @override
   void initState() {
     super.initState();
     _loadFinance();
+    _loadAvatar();
+  }
+
+  @override
+  void dispose() {
+    _bannerTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadAvatar() async {
+    final bytes = await loadUserAvatarBytes(widget.userName);
+    if (!mounted) return;
+    setState(() => _avatarBytes = bytes);
   }
 
   Future<void> _loadFinance() async {
@@ -41,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _isFinanceLoading = false;
         _financeLoadFailed = false;
       });
+      await _checkAndShowNotification(finance);
     } on Exception {
       if (!mounted) return;
       setState(() {
@@ -50,23 +74,59 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  // Handles user logout.
-  Future<void> logout(BuildContext context) async {
-    final preferences = await SharedPreferences.getInstance();
-    await preferences.remove('access_token');
-    if (!context.mounted) return;
-    // Navigate back to the authentication screen.
-    // Remove all previous navigation routes so the user
-    // cannot return to the home screen using the back button.
+  Future<void> _checkAndShowNotification(MonthlyFinance finance) async {
+    final prefs = await SharedPreferences.getInstance();
+    final alertsEnabled = prefs.getBool('budget_alerts_enabled') ?? true;
+    if (!alertsEnabled || !mounted) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
+    String? title;
+    String? body;
+    Color color = const Color(0xFF5546D7);
 
-      MaterialPageRoute(builder: (context) => const AuthScreen()),
+    if (finance.budget <= 0) {
+      title = 'No Monthly Budget Set';
+      body = 'Set a budget for this month to track your spending.';
+    } else {
+      final ratio = finance.totalExpenses / finance.budget;
+      if (ratio >= 1.0) {
+        title = 'Budget Exceeded';
+        body =
+            'Spent ${formatFcfaAmount(finance.totalExpenses)} FCFA of ${formatFcfaAmount(finance.budget)} FCFA.';
+        color = Colors.red;
+      } else if (ratio >= 0.8) {
+        title = 'Approaching Budget Limit';
+        body =
+            'You have used ${(ratio * 100).toStringAsFixed(0)}% of your monthly budget.';
+        color = Colors.orange;
+      }
+    }
 
-      // Remove all previous navigation routes.
-      (route) => false,
-    );
+    if (title == null || body == null) {
+      _lastNotifiedKey = null;
+      return;
+    }
+
+    final notificationKey = '${title}_$body';
+    if (_lastNotifiedKey == notificationKey) return;
+    _lastNotifiedKey = notificationKey;
+
+    await SystemSound.play(SystemSoundType.alert);
+    if (!mounted) return;
+
+    _bannerTimer?.cancel();
+    setState(() {
+      _bannerTitle = title;
+      _bannerBody = body;
+      _bannerColor = color;
+    });
+    _bannerTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) {
+        setState(() {
+          _bannerTitle = null;
+          _bannerBody = null;
+        });
+      }
+    });
   }
 
   Future<void> _openFinanceScreen(
@@ -75,16 +135,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }) async {
     final navigator = Navigator.of(context);
     if (closeDrawer) navigator.pop();
-    await navigator.push<void>(
-      MaterialPageRoute<void>(builder: (_) => screen),
-    );
-    if (mounted) await _loadFinance();
+    await navigator.push<void>(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) {
+      await _loadFinance();
+      await _loadAvatar();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final finance =
-        _finance ?? const MonthlyFinance(budget: 0, expenses: []);
+    final finance = _finance ?? const MonthlyFinance(budget: 0, expenses: []);
     final budgetValue = _isFinanceLoading
         ? 'Loading...'
         : _financeLoadFailed
@@ -107,19 +167,23 @@ class _HomeScreenState extends State<HomeScreen> {
         backgroundColor: const Color(0xFF5546D7),
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
-            onPressed: toggleThemeMode,
-            icon: Icon(
-              Theme.of(context).brightness == Brightness.dark
-                  ? Icons.light_mode
-                  : Icons.dark_mode,
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: GestureDetector(
+              onTap: () => _openFinanceScreen(
+                ProfileScreen(userName: widget.userName),
+              ),
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.white24,
+                backgroundImage: _avatarBytes != null
+                    ? MemoryImage(_avatarBytes!)
+                    : null,
+                child: _avatarBytes == null
+                    ? const Icon(Icons.person, color: Colors.white, size: 20)
+                    : null,
+              ),
             ),
-            tooltip: 'Toggle Light/Dark Mode',
-          ),
-          IconButton(
-            onPressed: () => logout(context),
-            icon: const Icon(Icons.logout),
-            tooltip: 'Logout',
           ),
         ],
       ),
@@ -166,77 +230,165 @@ class _HomeScreenState extends State<HomeScreen> {
             ListTile(
               leading: const Icon(Icons.notifications_outlined),
               title: const Text('Notifications'),
-              onTap: () => Navigator.pop(context),
+              onTap: () => _openFinanceScreen(
+                NotificationsScreen(userName: widget.userName),
+                closeDrawer: true,
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('Settings'),
-              onTap: () => Navigator.pop(context),
+              onTap: () => _openFinanceScreen(
+                const SettingsScreen(),
+                closeDrawer: true,
+              ),
             ),
             ListTile(
               leading: const Icon(Icons.person_outline),
               title: const Text('Profile'),
-              onTap: () => Navigator.pop(context),
+              onTap: () => _openFinanceScreen(
+                ProfileScreen(userName: widget.userName),
+                closeDrawer: true,
+              ),
             ),
           ],
         ),
       ),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
+        child: Stack(
           children: [
-            Text(
-              'Welcome, ${widget.userName}!',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 50),
-            Card(
-              child: SizedBox(
-                height: 180,
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Current Balance',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
+            ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Welcome, ${widget.userName}!',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 50),
+                Card(
+                  child: SizedBox(
+                    height: 180,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Current Balance',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            balanceValue,
+                            style: const TextStyle(
+                              fontSize: 36,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        balanceValue,
-                        style: const TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _summaryCard(
-                  icon: Icons.account_balance_wallet_outlined,
-                  label: 'Budget',
-                  value: budgetValue,
-                  color: const Color(0xFF5546D7),
-                ),
-                const SizedBox(height: 8),
-                _summaryCard(
-                  icon: Icons.trending_down,
-                  label: 'Expenses',
-                  value: expensesValue,
-                  color: Colors.red,
+                const SizedBox(height: 16),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _summaryCard(
+                      icon: Icons.account_balance_wallet_outlined,
+                      label: 'Budget',
+                      value: budgetValue,
+                      color: const Color(0xFF5546D7),
+                    ),
+                    const SizedBox(height: 8),
+                    _summaryCard(
+                      icon: Icons.trending_down,
+                      label: 'Expenses',
+                      value: expensesValue,
+                      color: Colors.red,
+                    ),
+                  ],
                 ),
               ],
+            ),
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+              top: _bannerTitle != null ? 12 : -120,
+              left: 16,
+              right: 16,
+              child: _bannerTitle == null
+                  ? const SizedBox.shrink()
+                  : Material(
+                      elevation: 6,
+                      borderRadius: BorderRadius.circular(12),
+                      color: _bannerColor,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          setState(() {
+                            _bannerTitle = null;
+                            _bannerBody = null;
+                          });
+                          _openFinanceScreen(
+                            NotificationsScreen(userName: widget.userName),
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.notifications_active,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _bannerTitle!,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    if (_bannerBody != null)
+                                      Text(
+                                        _bannerBody!,
+                                        style: const TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(
+                                  Icons.close,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                onPressed: () => setState(() {
+                                  _bannerTitle = null;
+                                  _bannerBody = null;
+                                }),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
