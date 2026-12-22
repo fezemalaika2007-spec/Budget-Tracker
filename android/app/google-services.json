@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "215197865194",
+    "project_id": "budget-tracker-ec605",
+    "storage_bucket": "budget-tracker-ec605.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:215197865194:android:36be92fc4f6f41a9847393",
+        "android_client_info": {
+          "package_name": "com.example.flutter_application_1"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDm8inUlnzyUImaqAmO0msV62hYZljT6Qk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
