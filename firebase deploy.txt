@@ -1,0 +1,7 @@
+deploy domain: https://budget-tracker-ec605.web.app
+
+
+-fvm flutter build web
+-firebase init hosting   # (only needed the first time; set public directory to build/web and configure as single-page app)
+-firebase deploy --only hosting
+

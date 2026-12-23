@@ -1,1 +1,40 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"budget-tracker-ec605","appId":"1:215197865194:android:36be92fc4f6f41a9847393","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"budget-tracker-ec605","configurations":{"android":"1:215197865194:android:36be92fc4f6f41a9847393","ios":"1:215197865194:ios:db4821157fd51cbb847393","macos":"1:215197865194:ios:db4821157fd51cbb847393","web":"1:215197865194:web:911fe34d32cdb8c3847393","windows":"1:215197865194:web:73ddba41ec27f0ab847393"}}}}}}
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "budget-tracker-ec605",
+          "appId": "1:215197865194:android:36be92fc4f6f41a9847393",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "budget-tracker-ec605",
+          "configurations": {
+            "android": "1:215197865194:android:36be92fc4f6f41a9847393",
+            "ios": "1:215197865194:ios:db4821157fd51cbb847393",
+            "macos": "1:215197865194:ios:db4821157fd51cbb847393",
+            "web": "1:215197865194:web:911fe34d32cdb8c3847393",
+            "windows": "1:215197865194:web:73ddba41ec27f0ab847393"
+          }
+        }
+      }
+    }
+  },
+  "hosting": {
+    "site": "budget-tracker-ec605",
+    "public": "build/web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  }
+}
